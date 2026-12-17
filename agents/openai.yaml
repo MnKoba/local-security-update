@@ -1,0 +1,4 @@
+interface:
+  display_name: "Local Security Update"
+  short_description: "PC・開発環境・全AIツールの構成を点検し、更新と旧版の整理まで行う"
+  default_prompt: "$local-security-update を実行し、対象PCの設定とSSH、開発環境（認証ファイル・PATH・git の全体設定・パッケージの取得元・既知の侵害パッケージ・ローカルの HTTP サーバー）、導入済みの全AIツール（CLIと生成AIデスクトップアプリ）のスキル・MCP・プラグイン・フック・権限設定・アプリの内部設定を点検して、Codex・Claudeが使うツールや導入済みのLean環境を含む更新の適用・検証、不要な旧版の整理を行い、結果と利用者自身が行う必要のある操作を日本語で報告してください。"

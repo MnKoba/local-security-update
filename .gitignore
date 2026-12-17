@@ -1,0 +1,5 @@
+.DS_Store
+__pycache__/
+*.pyc
+.installed.json
+.install-manifest.sha256
