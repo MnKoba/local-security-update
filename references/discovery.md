@@ -43,8 +43,15 @@ curlは [curl・libcurlの追加調査](macos-checks.md) を必ず行い、実�
 - 製品名だけでなく、ecosystem・管理元・版・OS・アーキテクチャ・リリース系列を照合する。独自ビルド、バックポート、ローカル版接尾辞、表示版と実体の不一致は要確認とする。文字列の大小比較で版を判断しない。
 - 最新版、当該系列の修正版、実際にそのPCへ配布可能な版を区別する。メジャー更新、ベータ版、サポート切れからの移行を通常のパッチ更新と混同しない。
 - 公開されている製品名・版だけを外部照会に使う。非公開パッケージ名、社内レジストリ、ローカルパス、認証情報を一括送信しない。既存監査ツールが送る情報を確認し、私有依存を除外できない監査は未実施として残す。
+- **パッケージの脆弱性はオフラインで照合する**。Python と npm のパッケージ（悪性パッケージの `MAL-` を含む）は、`scripts/osv_query.py` が OSV の全データ（`https://osv-vulnerabilities.storage.googleapis.com/<PyPI|npm>/all.zip`。誰が取得しても同じファイル）を毎回新しく `01-discovery/osv-db/` に取得し、このPCの中で照合する。照会 API（`api.osv.dev` 等）へ名前・版を送らないので、非公開のパッケージも照合に含めてよい。
+  - 実行例：`python -I -S -B scripts/osv_query.py --inventory 01-discovery/inventory.json --npm-default-roots [--npm-root <範囲に含めたプロジェクト>] [--npm-lock <package-lock.json>] --output 01-discovery/osv-offline.json`
+  - 出力に記録される取得元・Last-Modified・sha256 を `report.md` に書く。24時間より古いデータは使わない（スクリプトが拒否する）。同じ実行の工程2の再照合だけ、`--db PyPI=…/osv-db/PyPI-all.zip` のように取得済みのデータを使う。
+  - 終了コード3（悪性パッケージに一致）は、更新の候補ではなく[侵害疑い時の対応](system-security-checks.md#侵害疑い時の対応)へ進む。`needs_review`（版や範囲を比較できなかったもの）は要確認とする。
+  - pnpm-lock.yaml・yarn.lock は読めないので、実際に入っている `node_modules` を `--npm-root` で照合する。照合できなかった範囲は未照合件数に含める。
+  - OSV への収録は告知より遅れることがある。最近の告知（[既知の侵害パッケージとの照合](dev-environment-checks.md#6-既知の侵害パッケージとの照合)）の照合も続ける。
+- 私設の取得元の確認：pip・uv・conda の設定（`pip.conf`・`pip.ini`、`uv.toml`・`pyproject.toml` の `[[tool.uv.index]]`、`.condarc` の `channels`、`PIP_INDEX_URL`・`PIP_EXTRA_INDEX_URL`・`UV_INDEX_URL`・`UV_EXTRA_INDEX_URL`・`UV_INDEX` 等の変数）に公開PyPI・既定チャネル以外の取得元があれば、その環境のパッケージ名を `pypi.org` 等へ送らない。私設の取得元から入った非公開パッケージは `direct_url.json` を持たず、公開のものと見分けられないため。その環境の新版の確認は取得元の管理者の情報によるか、未確認とする。変数は名前の有無だけを確かめ、値（認証付きURLを含み得る）を表示・記録しない。
 - オンライン調査の依頼には、公開PyPI由来と確認できたパッケージについて、`pypi.org` から公開メタデータ（版・リリース情報・既知の脆弱性情報）を読み取ることを含む。送る情報は公開名と必要な版に限り、実行環境で許可済みの照会手段を使う。この範囲の問い合わせについて利用者に個別の確認を繰り返さない。オフライン指定と実行環境の権限設定を優先する。
-- インストール済みの監査ツールのみ利用する。不足するツールを自動導入しない。`pip-audit --fix`、`npm audit fix`、`npx`による取得、`uv sync/run/add`、更新を伴うdry-runは使用しない。
+- インストール済みの監査ツールのみ利用する。不足するツールを自動導入しない。名前・版や依存ツリーを外部へ送る監査（`pip-audit`、`npm audit` 等）は既定では使わず、OSV のオフライン照合で代える。`pip-audit --fix`、`npm audit fix`、`npx`による取得、`uv sync/run/add`、更新を伴うdry-runは使用しない。
 
 OS・ブラウザなど優先度の高い領域から確認する。件数が多くても、名前だけで一部を選んで全件確認済みとしない。個別照合できなかったものは未照合件数に含める。OS同梱のカーネル・ライブラリはOSの修正状況で評価し、Linux用のカーネル更新コマンドや単独ライブラリの置換をmacOSに適用しない。
 

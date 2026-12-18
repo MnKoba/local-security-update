@@ -24,7 +24,7 @@ Restrictions from the user, such as "research only" or "do not delete", always t
 | --- | --- |
 | `SKILL.md` | Entry point: scope, principles, run flow |
 | `references/` | Detailed procedures for each phase and check (checklist, discovery, apply, cleanup, …) |
-| `scripts/` | Helper scripts: inventory collection, run-state tracking, OSV queries, agent-asset scan, local installer, tests |
+| `scripts/` | Helper scripts: inventory collection, run-state tracking, offline OSV matching, agent-asset scan, local installer, tests |
 | `agents/openai.yaml` | Display metadata for Codex |
 
 ### Installation
@@ -39,6 +39,14 @@ bash local-security-update/scripts/install_local.sh --output-root "<folder for r
 By default this copies the skill to `~/work/skills/local-security-update`. It also links that copy from `~/.claude/skills/` and `~/.agents/skills/`. Use `--dry-run` to preview the changes, or `--check` to compare the installed copy with the source. The installer is for macOS and Linux only. After installing, start a new agent session and ask it to run `local-security-update`.
 
 To update later, run `git pull` and then run `install_local.sh` again.
+
+### Privacy and safety
+
+- **Package vulnerabilities are matched offline.** `scripts/osv_query.py` downloads OSV's complete public export for PyPI and npm (the same file for everyone) and compares the installed packages with it on the machine, including known malicious packages (`MAL-` entries). No package name, version or path is sent to a query service, so private packages stay private. Every run downloads a fresh copy, copies older than 24 hours are refused, and the download is deleted at the end of the run.
+- Secrets found in agent configuration (command-line arguments, `NAME=value` assignments, URL query strings, `Authorization` headers, known token prefixes) are masked before anything is written to the run records.
+- Shell init files are only reported by default. To let the skill remove exact duplicate lines, set `"fix_init_duplicates": true` in `~/.config/local-security-update/config.json`. Changes to AI skills or hooks always need your approval, item by item.
+- If the agent runs in a mode that skips confirmations, the skill still stops and waits for your answer before deleting anything or editing init files.
+- Updates from npm and PyPI avoid versions published less than 72 hours ago, unless a fix for a vulnerability affecting the machine requires it.
 
 ### Requirements
 
@@ -78,7 +86,7 @@ This skill tells an AI agent to update software and delete files on your machine
 | --- | --- |
 | `SKILL.md` | 入口。実行範囲・原則・実行の流れ |
 | `references/` | 工程・検査ごとの詳細手順（検査項目の一覧、調査、適用、後片付け など） |
-| `scripts/` | 補助スクリプト（実体の収集、検査状態の記録、OSV 照会、エージェント資産の走査、ローカル導入、テスト） |
+| `scripts/` | 補助スクリプト（実体の収集、検査状態の記録、OSV のオフライン照合、エージェント資産の走査、ローカル導入、テスト） |
 | `agents/openai.yaml` | Codex 用の表示情報 |
 
 ### 導入
@@ -93,6 +101,14 @@ bash local-security-update/scripts/install_local.sh --output-root "<作業記録
 既定では `~/work/skills/local-security-update` にコピーし、`~/.claude/skills/` と `~/.agents/skills/` からリンクします。`--dry-run` を付けると変更内容の確認だけ、`--check` を付けると導入済みの写しとの差分確認だけを行います。導入スクリプトは macOS・Linux 用です。導入後は新しいセッションを開き、`local-security-update` の実行を指示してください。
 
 更新するときは `git pull` の後に、`install_local.sh` をもう一度実行します。
+
+### プライバシーと安全
+
+- **パッケージの脆弱性はオフラインで照合します。** `scripts/osv_query.py` は、OSV が公開している PyPI と npm の全データ（誰が取得しても同じファイル）をダウンロードし、導入済みのパッケージとこのPCの中で照合します。既知の悪性パッケージ（`MAL-` の項目）も対象です。パッケージの名前・版・パスを照会サービスへ送らないので、非公開のパッケージも外に出ません。全データは実行のたびに新しく取得し、24時間より古いものは使わず、実行の最後に削除します。
+- AIツールの設定にある秘密情報（コマンドの引数、`NAME=値` の代入、URL のクエリ、`Authorization` ヘッダー、既知のトークンの接頭辞）は、作業記録に書く前に伏せます。
+- シェルの初期化ファイルの重複は、既定では報告だけです。完全に同じ行の重複を削除させるには、`~/.config/local-security-update/config.json` に `"fix_init_duplicates": true` を書きます。AIのスキルやフックの書き換えは、どの場合も項目ごとに許可を求めます。
+- 確認を省くモードでエージェントを動かしていても、削除と初期化ファイルの修正の前には止まり、返事を待ちます。
+- npm・PyPI からの更新では、公開から72時間未満の版を避けます。このPCに当てはまる脆弱性の修正で必要な場合は例外です。
 
 ### 必要なもの
 

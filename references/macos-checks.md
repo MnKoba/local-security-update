@@ -47,19 +47,18 @@
   - 配布元の一覧の公開時刻を `curl -sSI https://repo.anaconda.com/pkgs/main/<subdir>/repodata.json` の `Last-Modified` で確かめる（ヘッダーだけ。本体は取得しない）。キャッシュが大幅に古ければ、`conda clean --index-cache --dry-run --json` で範囲が `<pkgs_dirs>/cache` だけであることを確かめてから `conda clean --index-cache --yes` で取り直し、もう一度更新時刻を比べる。
   - `conda search` の表示は版の数値順ではない（`3.14.10` が `3.14.9` より前に並ぶ）。末尾の行を最新版と読まない。`'python>=3.14,<3.15'` のように範囲で絞り、`--json` で版を数値として比べる。全体の候補は `conda update -p PREFIX --all --dry-run --json` の LINK・UNLINK で確かめる（dry-run でもキャッシュへの書込みはある）。
 - Homebrew も同じく、`brew outdated` の0件は古いメタデータでも出る。直近の `brew update` の時刻が分からなければ、[公式formula情報](https://formulae.brew.sh/)の版と照らす。
-- 既存の `pip-audit` が使える場合は、公開PyPIパッケージに限定した環境別の `name==version` 一覧をインベントリから調査フォルダに作成する。URL、editable、ローカル版、私有パッケージ、配布元不明は自動送信せず要確認に分ける。元のrequirementsをそのまま送らない。
-- 調査用ファイルが完全に版固定されていることを確認し、共有Pythonで `-m pip_audit --no-deps --disable-pip -r PUBLIC_PACKAGES.txt --format json` を実行する。オプションがない旧版なら自動更新せず公開アドバイザリ照合へ切り替える。`--fix` は付けない。サービスへ送るのはパッケージ名と版。JSON・stderr・終了コードを保存する。終了コード1だけでは脆弱性件数を断定せずJSONの内容を確認する。
+- Python パッケージの脆弱性は、インベントリを `scripts/osv_query.py` に渡してオフラインで照合する（[外部照会の範囲](discovery.md#2-実行時の更新情報を照合する)）。`pip-audit` は照会のためにパッケージ名と版を外部のサービスへ送るので、既定では使わない。`--fix` も使わない。
 - 収集結果の `python_path_hook`（`.pth`）で `executes_code` が真のものは、[Pythonの起動時に動くコード](dev-environment-checks.md#5-python-の起動時に動くコード)で所有者を確かめる。
 - 新版候補と脆弱性判定は別々に照合する。pipの一括更新や依存関係の解決は不要。ネイティブ同梱ライブラリのCVEはPythonパッケージの監査だけでは網羅されない。
-- 公式仕様：[pip-audit](https://github.com/pypa/pip-audit)。ツールがない場合は未実施範囲を明記し、依存追加で共有環境を変更しない。
+- 照合のために監査ツールを導入したり、依存を追加して共有環境を変更したりしない。
 
 ## Node.js・プロジェクト依存・その他の実行環境
 
 - nvm配下の複数Node.jsとHomebrew版を別対象にする。PATH上のnodeだけでは旧版の残存を検出できない。標準収集はnvmの各版のディレクトリ、代表的なグローバルnode_modulesとpackage.jsonを読む。バージョン管理ツールのcustom root、pnpm、Volta、asdf、mise等は検出に応じて補足する。
 - プロジェクト全体の依存調査は指定されたプロジェクトで行う。待受点検で検出した開発サーバーについては、[稼働中の版と公開範囲](dev-environment-checks.md#開発サーバーの版と公開範囲)を個別に確認する。package-lock.json、pnpm-lock.yaml、yarn.lock、uv.lock、requirements、Cargo.lock、go.mod/go.sum、Gemfile.lock等を確認し、マニフェストの要求版・lockの解決版・実インストール版を区別する。lockだけなら実インストール未確認と書く。
-- 既存npmで `npm audit --json --ignore-scripts` を使うときは、送信先レジストリと送信される依存情報を確認する。私有パッケージを含む全依存ツリーの送信はそのまま実行しない。lockがなければ作成しない。`npm audit fix` や `--force` は使わない。グローバルパッケージはプロジェクト監査で網羅できると仮定しない。
+- npm の脆弱性と悪性パッケージは、`scripts/osv_query.py --npm-default-roots`（nvm・Homebrew のグローバル、npx のキャッシュ、pnpm・Bun のグローバル）と、範囲に含めたプロジェクトの `--npm-root`・`--npm-lock` でオフラインに照合する。`npm audit` は依存ツリーをレジストリへ送るので、既定では使わない。lockがなければ作成しない。`npm audit fix` や `--force` は使わない。
 - npx のキャッシュとグローバルの配置は、[既知の侵害パッケージとの照合](dev-environment-checks.md#6-既知の侵害パッケージとの照合)の対象にも含める。
-- 公式仕様：[npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/)。異常終了と脆弱性検出による非0終了をJSONで区別する。
+- 照合の出力は、グローバルのパッケージに同梱された依存（例：npm 本体の `node_modules` の中の `tar`）も挙げる。同梱物は単独では更新せず、親のパッケージ（npm・Node.js 等）の公式の更新で扱う。
 - Java、Ruby、Rust、Go、uv管理Python、Docker本体やコンテナ内OS、VM内OSも別対象。検出された管理元・利用範囲に合わせて公式情報を照合する。標準収集で内部依存まで調査したとは報告しない。停止中のコンテナやVMを起動しない。
 
 ## 根拠と照合の補助

@@ -115,7 +115,7 @@ AIツール以外の開発ツールが置く認証ファイルを確かめる。
 
 ## 3. git の全体設定
 
-リポジトリの外（例：`/`）で、`git --no-pager config --global --list --show-origin --includes` と、同じ形の `--system` を読む。値に認証情報が含まれ得る項目は伏せる。
+リポジトリの外（例：`/`）で、`git --no-pager config --global --list --show-origin --includes` と、同じ形の `--system` を読む。出力は画面（エージェントの文脈）に出さずに本人だけが読めるファイルへ書き、値に認証情報が含まれ得る項目（`url.*.insteadof`、`http.*.extraheader`、`credential.*`、名前に token・password・secret・key を含む項目、認証付きURL）の値を伏せた写しを作って、その写しだけを読む。元の出力は確認後に削除する。
 
 - `--no-pager` を付ける。付けないと、出力の表示に `core.pager` の設定が使われ、下の表で点検する設定を自分で動かすことがある。
 - `--includes` を付ける。`--global`・`--system`・`--file` を指定すると、既定では `include.path` の読み込み先が展開されない。`includeIf` の条件付きの読み込み先は、条件に合うリポジトリの外では展開されないので、読み込み先のファイルを別にテキストで読む。
@@ -166,7 +166,8 @@ AIツール以外の開発ツールが置く認証ファイルを確かめる。
 毎回、調査時点の公式情報で、最近報告されたサプライチェーン攻撃（悪性版の公開、乗っ取られたパッケージ、悪性のエディタ・ブラウザ拡張）を確かめ、このPCに残っていないかを照合する。
 
 - 根拠：[GitHub Advisory Database](https://github.com/advisories?query=type%3Amalware) の malware 種別、[OSV](https://osv.dev/) の `MAL-` で始まる項目（OpenSSF の悪性パッケージ）、配布元・セキュリティ企業の告知。版番号やパッケージ名の一覧をスキルに固定しない。
-- 照合先：全nvm版とHomebrewのグローバル `node_modules`、npx のキャッシュ（`~/.npm/_npx`）、pnpm・Bun のグローバル、uv tool・pipx・共有Python・専用 site-packages、uv のキャッシュ、エディタ拡張（VS Code・Cursor 等）、範囲に含めたプロジェクトの lock。照会に送るのは公開パッケージの名前と版だけとする（[外部照会の範囲](discovery.md#2-実行時の更新情報を照合する)）。
+- 照合先：全nvm版とHomebrewのグローバル `node_modules`、npx のキャッシュ（`~/.npm/_npx`）、pnpm・Bun のグローバル、uv tool・pipx・共有Python・専用 site-packages、uv のキャッシュ、エディタ拡張（VS Code・Cursor 等）、範囲に含めたプロジェクトの lock。名前と版は外部へ送らない（[外部照会の範囲](discovery.md#2-実行時の更新情報を照合する)）。
+- 照合の方法：npm と Python のパッケージは、OSV の全データの `MAL-` 項目と `scripts/osv_query.py` でオフラインに照合する（CMP-01 の出力を使う。CMP-01 より先に行う場合は同じスクリプトを実行し、取得したデータを CMP-01 でも使う）。OSV への収録は告知より遅れることがあるので、告知に挙がった名前・版も、手元の一覧（出力の `npm_scan` と在庫）と照らす。エディタ拡張・ブラウザ拡張・uv のキャッシュは OSV のこの照合の対象外なので、告知で照合する。
 - 一致したら、更新・削除で済ませず[侵害疑い時の対応](system-security-checks.md#侵害疑い時の対応)に進む。そのパッケージが動いた環境で読めた認証情報（npm・GitHub・クラウドの鍵、1節の認証ファイル）は漏れた前提で失効の候補にする。告知が示す痕跡（例：アカウントに作られた見知らぬリポジトリや GitHub Actions のワークフロー、知らない版の公開）は、利用者に確かめ方を示して確認を依頼する。
 
 ## 7. ローカルの HTTP サーバーとブラウザのリモートデバッグ

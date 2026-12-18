@@ -23,6 +23,11 @@
 # a local copy that was edited since it was installed, refuses to copy while
 # iCloud has not downloaded every file, and never replaces an existing link or
 # folder that is not its own.
+# The hashes only prove that the local copy still equals what was installed.
+# They do not prove where the master came from: anything that can write to the
+# master folder (another device on the same sync account, a local process) can
+# change what the next install copies. Read the changes before installing
+# (--check lists the files that differ).
 
 set -u
 set -o pipefail
@@ -33,7 +38,7 @@ OUTPUT_ROOT=""
 CHECK=0
 DRY=0
 CONFIG_DIR="${HOME}/.config/${NAME}"
-LINKS="${HOME}/.claude/skills/${NAME} ${HOME}/.agents/skills/${NAME}"
+LINKS=("${HOME}/.claude/skills/${NAME}" "${HOME}/.agents/skills/${NAME}")
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -41,7 +46,7 @@ while [ $# -gt 0 ]; do
     --output-root) OUTPUT_ROOT="${2:?--output-root needs a folder}"; shift 2 ;;
     --check) CHECK=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -119,23 +124,25 @@ fi
 if [ "$UP_TO_DATE" = 1 ]; then
   say "写しは最新（版 ${SRC_VERSION}）。コピーは不要"
 else
-  STAGE="${DEST_PARENT}/.${NAME}.new.$$"
-  trap 'rm -rf "${STAGE}"' EXIT
-  trap 'rm -rf "${STAGE}"; echo "中断した（写しは変えていない）" >&2; exit 130' INT TERM
   if [ "$DRY" = 1 ]; then
     say "[dry-run] ${SRC} → ${DEST} をコピー（版 ${SRC_VERSION}）"
   else
     mkdir -p "${DEST_PARENT}" || fail "${DEST_PARENT} を作れない"
-    rsync -a --exclude '__pycache__' --exclude '.DS_Store' --exclude '*.pyc' --exclude '.git' "${SRC}/" "${STAGE}/" || { rm -rf "${STAGE}"; fail "コピーに失敗"; }
+    STAGE="$(mktemp -d "${DEST_PARENT}/.${NAME}.new.XXXXXX")" || fail "${DEST_PARENT} に作業用フォルダを作れない"
+    trap 'rm -rf "${STAGE}"' EXIT
+    trap 'rm -rf "${STAGE}"; echo "中断した（写しは変えていない）" >&2; exit 130' INT TERM
+    rsync -a --no-links --exclude '__pycache__' --exclude '.DS_Store' --exclude '*.pyc' --exclude '.git' "${SRC}/" "${STAGE}/" || { rm -rf "${STAGE}"; fail "コピーに失敗"; }
+    chmod 700 "${STAGE}"
     if [ "$(manifest "${STAGE}")" != "${SRC_MANIFEST}" ]; then
       rm -rf "${STAGE}"; fail "コピー後のハッシュが正本と一致しない（コピー中に正本が変わった可能性）。再実行"
     fi
     printf '%s\n' "${SRC_MANIFEST}" > "${STAGE}/.install-manifest.sha256"
+    SRC_JSON="$(printf '%s' "${SRC}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
     cat > "${STAGE}/.installed.json" <<EOF
-{"source": "${SRC}", "version": "${SRC_VERSION}", "installed_at": "$(date '+%Y-%m-%dT%H:%M:%S%z')", "files": $(printf '%s\n' "${SRC_MANIFEST}" | wc -l | tr -d ' ')}
+{"source": "${SRC_JSON}", "version": "${SRC_VERSION}", "installed_at": "$(date '+%Y-%m-%dT%H:%M:%S%z')", "files": $(printf '%s\n' "${SRC_MANIFEST}" | wc -l | tr -d ' ')}
 EOF
     if [ -e "${DEST}" ]; then
-      OLD="${DEST_PARENT}/.${NAME}.old.$$"
+      OLD="$(mktemp -d "${DEST_PARENT}/.${NAME}.old.XXXXXX")" && rmdir "${OLD}" || fail "${DEST_PARENT} に退避用の名前を作れない"
       mv "${DEST}" "${OLD}" || fail "入れ替えに失敗（${DEST} を移せない）"
       if ! mv "${STAGE}" "${DEST}"; then
         mv "${OLD}" "${DEST}" || fail "入れ替えに失敗し、元の写しも戻せない（${OLD} を ${DEST} へ戻す）"
@@ -151,7 +158,7 @@ EOF
 fi
 
 # 4. Links for Claude Code and Codex.
-for L in ${LINKS}; do
+for L in "${LINKS[@]}"; do
   if [ -L "${L}" ]; then
     T="$(readlink "${L}")"
     if [ "${T}" = "${DEST}" ]; then

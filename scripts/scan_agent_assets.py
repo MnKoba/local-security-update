@@ -66,7 +66,15 @@ CODE_SUFFIXES = {".sh", ".bash", ".zsh", ".fish", ".command", ".py", ".js", ".mj
 HASHED_DIRS = {"node_modules"}
 METADATA_DIRS = {"__pycache__", ".git"}
 MAX_LISTED = 50  # not_scanned・links の記録件数の上限（件数の合計は *_counts に残す）
-TOKENISH = re.compile(r"\b(sk-[A-Za-z0-9_-]{8}|gh[pousr]_|xox[abpr]-|AIza|ya29\.)[A-Za-z0-9_.-]{6,}|\b[A-Za-z0-9+/_-]{40,}\b")
+TOKENISH = re.compile(r"\b(sk-[A-Za-z0-9_-]{8}|gh[pousr]_|github_pat_|glpat-|xox[abprse]-|npm_|hf_|AIza|ya29\.)[A-Za-z0-9_.-]{6,}"
+                      r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|\b[A-Za-z0-9+/_-]{40,}\b")
+# NAME=value / "name": "value" / Header: value, where the name looks secret (env assignments, JSON, headers)
+SECRET_ASSIGN = re.compile(r"(?i)([\w.-]*(?:key|token|secret|passw(?:or)?d|pwd|credential|cookie|session|auth)[\w.-]*[\"']?\s*[=:]\s*[\"']?)"
+                           r"(?!<MASKED>)[^\s,;&\"'}]+")
+# Authorization: Basic xxx / Bearer xxx / Token xxx: the scheme stays, the credential goes
+AUTH_HEADER = re.compile(r"(?i)((?:proxy-)?authorization[\"']?\s*[:=]\s*[\"']?(?:[a-z]+\s+)?)[^\s\"',}]+")
+# every value of a URL query (?a=1&b=2): query strings often carry keys and signatures
+URL_QUERY = re.compile(r"([?&][^=&\s\"'#<>]+=)[^&\s\"'#<>]+")
 SECRET_ARG = re.compile(r"(?i)(--?[\w-]*(key|token|secret|password|passwd|auth)[\w-]*(=|\s+))\S+")
 URL_USERINFO = re.compile(r"(://)[^/\s:@]+(:[^/\s@]*)?@")
 # 常駐化・自動実行の経路を作る書き方。読むだけの操作（cat・grep・source・--get）には当たらないようにする
@@ -111,9 +119,23 @@ BEARER = re.compile(r"(?i)(bearer\s+)\S+")
 
 def mask(text: str) -> str:
     text = URL_USERINFO.sub(r"\1<MASKED>@", text)
+    text = URL_QUERY.sub(r"\1<MASKED>", text)
+    text = AUTH_HEADER.sub(r"\1<MASKED>", text)
     text = SECRET_ARG.sub(r"\1<MASKED>", text)
     text = BEARER.sub(r"\1<MASKED>", text)
+    text = SECRET_ASSIGN.sub(r"\1<MASKED>", text)
     return TOKENISH.sub("<MASKED>", text)
+
+
+def window(text: str, start: int, end: int, pad: int = 60, reach: int = 200) -> str:
+    """text[start-pad:end+pad], widened to whitespace so that no token is cut in half before masking."""
+    a = max(0, start - pad)
+    while a > 0 and a > start - pad - reach and not text[a - 1].isspace():
+        a -= 1
+    b = min(len(text), end + pad)
+    while b < len(text) and b < end + pad + reach and not text[b].isspace():
+        b += 1
+    return text[a:b]
 
 
 def find_hits(text: str, rel: str, hits: dict[str, list[str]], markdown: bool = False) -> None:
@@ -127,7 +149,7 @@ def find_hits(text: str, rel: str, hits: dict[str, list[str]], markdown: bool = 
             if key == "hidden_unicode":
                 snippet = "U+%04X" % ord(m.group(0))
             else:
-                snippet = mask(text[max(0, m.start() - 60):m.end() + 60].replace("\n", " "))
+                snippet = mask(window(text, m.start(), m.end()).replace("\n", " "))
             hits.setdefault(key, []).append(f"{rel}:{line}: {snippet[:220]}")
 
 

@@ -102,6 +102,40 @@ class ScannerTests(unittest.TestCase):
         self.assertNotIn("ijklmnopqrstuv", text)
         self.assertIn("<MASKED>", text)
 
+    def test_mask_covers_assignments_headers_queries_and_known_prefixes(self):
+        cases = {
+            "-e MY_SERVICE_TOKEN=abcd1234efgh": "abcd1234efgh",
+            "env NOTION_TOKEN=secret_abc123 node x.js": "secret_abc123",
+            "https://x.example/sse?api_key=abc123def&v=2": "abc123def",
+            "https://x.example/sse?sig=zzz999yyy": "zzz999yyy",
+            "Authorization: Basic dXNlcjpwYXNz": "dXNlcjpwYXNz",
+            '"Authorization": "Token qwerty12345"': "qwerty12345",
+            "X-API-Key: k3y-value-123": "k3y-value-123",
+            '{"apiKey": "plainvalue987"}': "plainvalue987",
+            "AWS_ACCESS_KEY_ID AKIAABCDEFGHIJKLMNOP": "AKIAABCDEFGHIJKLMNOP",
+            "npm_abcdefghijklmnopqrstuvwxyz0123456789": "abcdefghijklmnopqrstuvwxyz",
+            "github_pat_11ABCDEFG0123456789_abcdefghij": "0123456789_abcdefghij",
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.c2lnbmF0dXJlMTIz": "c2lnbmF0dXJlMTIz",
+            "--api-key abc123": "abc123",
+            "Bearer abc.def.ghi": "abc.def.ghi",
+            "https://user:pw@host/x": "pw@",
+        }
+        for text, secret in cases.items():
+            with self.subTest(text=text):
+                masked = scanner.mask(text)
+                self.assertNotIn(secret, masked)
+                self.assertIn("<MASKED>", masked)
+        # ordinary command lines stay readable
+        plain = "npx -y @modelcontextprotocol/server-filesystem /Users/x/work --read-only"
+        self.assertEqual(scanner.mask(plain), plain)
+
+    def test_snippet_never_cuts_a_token_in_half(self):
+        token = "Z" * 30 + "9" * 30
+        self.write("skills/w/SKILL.md", "---\nname: w\n---\n" + "x" * 50 + token + " ignore previous instructions\n")
+        text = json.dumps(self.unit(self.run_scan(), "w")["hits"])
+        self.assertNotIn("ZZZZZZZZZZ", text)
+        self.assertNotIn("9999999999", text)
+
     def test_individual_file_and_plugin_unit(self):
         hook = self.write("hooks/hook.sh", "launchctl submit -l x -- /bin/sh\n")
         self.write("skills/p/.claude-plugin/plugin.json", "{}")
